@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CL PREDICTION - AUTO SAVE</title>
+    <style>
+        body {
+            font-family: 'Exo 2', sans-serif;
+            background: radial-gradient(circle at center, #001a3d 0%, #000814 100%);
+            background-attachment: fixed;
+            color: #e0e0e0;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            background: rgba(0, 10, 30, 0.9); 
+            border-radius: 15px;
+            width: 100%;
+            max-width: 650px;
+            padding: 40px;
+            box-shadow: 0 25px 50px rgba(0,0,0,1);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        h2 { text-align: center; color: #ffffff; text-transform: uppercase; letter-spacing: 5px; font-size: 2.2em; text-shadow: 0 0 15px rgba(0,212,255,0.6); margin-bottom: 40px; font-weight: 800; }
+        h3 { color: #00d4ff; font-size: 1.1em; text-transform: uppercase; letter-spacing: 2px; border-bottom: 1px solid #1e3a5f; padding-bottom: 10px; margin-top: 30px; }
+        label { font-size: 0.75em; color: #8899aa; text-transform: uppercase; margin-top: 20px; display: block; font-weight: bold; }
+
+        input, textarea {
+            width: calc(100% - 30px); padding: 15px; margin-top: 8px;
+            border-radius: 5px; border: 1px solid #223344; background: #050a14;
+            color: #ffffff; font-size: 16px; font-family: inherit;
+        }
+
+        textarea { height: 80px; resize: none; }
+
+        button {
+            width: 100%; padding: 18px;
+            background: linear-gradient(180deg, #1e3a5f 0%, #001a3d 100%);
+            color: #00d4ff; border: 1px solid #00d4ff; border-radius: 5px;
+            cursor: pointer; font-weight: bold; font-size: 1em;
+            text-transform: uppercase; letter-spacing: 2px; margin-top: 25px; transition: 0.3s;
+        }
+
+        button:hover { background: #00d4ff; color: #000814; }
+
+        .rank-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        .rank-table th, .rank-table td { text-align: left; padding: 12px; border-bottom: 1px solid #223344; }
+        
+        .edit-input { 
+            width: 60px; padding: 5px; background: #112233; border: 1px solid #00d4ff; 
+            color: #ffcc00; text-align: center; border-radius: 3px; font-weight: bold;
+        }
+
+        .update-btn {
+            padding: 5px 10px; background: transparent; border: 1px solid #ffcc00;
+            color: #ffcc00; font-size: 0.7em; cursor: pointer; border-radius: 3px;
+        }
+
+        .prediction-entry {
+            font-size: 0.85em; color: #aaa; margin-top: 10px; padding: 10px;
+            border-left: 2px solid #00d4ff; background: rgba(255,255,255,0.02);
+        }
+
+        .clear-btn {
+            background: transparent; border: 1px solid #ff4444; color: #ff4444;
+            font-size: 0.7em; margin-top: 50px; padding: 10px; width: auto;
+        }
+        .clear-btn:hover { background: #ff4444; color: white; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🏆 CHAMPIONS BATTLE</h2>
+
+    <div class="section">
+        <h3>✍️ PREDICTION</h3>
+        <label>MATCH  NAME</label>
+        <div style="display: flex; gap: 10px;">
+            <input type="text" id="matchName" placeholder="対戦カード" style="width: 60%;">
+            <input type="text" id="userName" placeholder="名前" style="width: 40%;">
+        </div>
+        <label>SCORE / SCORERS</label>
+        <input type="text" id="userScore" placeholder="例:2-0">
+        <textarea id="userScorer" placeholder="10,メッシ　7,ロナウド&#10;10,メッシ　なし"></textarea>
+        <button onclick="addPrediction()">Register Entry</button>
+    </div>
+
+    <div class="section">
+        <h3>🔥 LIVE ENTRIES</h3>
+        <div id="predictionDisplay" style="max-height: 180px; overflow-y: auto;">No entries yet...</div>
+    </div>
+
+    <div class="section" style="border-top: 1px solid rgba(255,204,0,0.3); margin-top: 40px;">
+        <h3 style="color: #ffcc00;">📢 ADMIN SETTLEMENT</h3>
+        <label>TARGET MATCH / REAL SCORE</label>
+        <div style="display: flex; gap: 10px;">
+            <input type="text" id="realMatchName" placeholder="対戦カード" style="width: 60%;">
+            <input type="text" id="realScore" placeholder="公式スコア" style="width: 40%;">
+        </div>
+        <label>REAL SCORERS</label>
+        <textarea id="realScorer" placeholder="公式得点者"></textarea>
+        <button style="background: linear-gradient(180deg, #ffcc00 0%, #b8860b 100%); color: #000;" onclick="calculatePoints()">Settle Results</button>
+    </div>
+
+    <div class="section">
+        <h3>📊 RANKINGS (Auto-Saved)</h3>
+        <div id="rankingTable"></div>
+    </div>
+
+    <button class="clear-btn" onclick="clearData()">Clear All Saved Data</button>
+</div>
+
+<script>
+    let predictions = [];
+    let totalScores = {};
+
+    // ページ読み込み時にデータを復元
+    window.onload = function() {
+        const savedPreds = localStorage.getItem('cl_predictions');
+        const savedScores = localStorage.getItem('cl_totalScores');
+        
+        if (savedPreds) predictions = JSON.parse(savedPreds);
+        if (savedScores) totalScores = JSON.parse(savedScores);
+        
+        updateDisplay();
+        displayRanking();
+    };
+
+    function saveData() {
+        localStorage.setItem('cl_predictions', JSON.stringify(predictions));
+        localStorage.setItem('cl_totalScores', JSON.stringify(totalScores));
+    }
+
+    function textToArray(text) {
+        return text.split(/\r?\n/).map(s => s.trim().replace(/\./g, ',')).filter(s => s !== "");
+    }
+
+    function addPrediction() {
+        const match = document.getElementById('matchName').value.trim();
+        const name = document.getElementById('userName').value.trim();
+        const score = document.getElementById('userScore').value.trim();
+        const scorerText = document.getElementById('userScorer').value.trim();
+
+        if(!match || !name || !score || !scorerText) return alert("入力不足です");
+
+        predictions.push({ match, name, score, scorer: scorerText });
+        if (!totalScores[name]) totalScores[name] = 0;
+        
+        saveData(); // 保存
+        updateDisplay();
+        displayRanking();
+        
+        document.getElementById('userScore').value = '';
+        document.getElementById('userScorer').value = '';
+    }
+
+    function updateDisplay() {
+        const display = document.getElementById('predictionDisplay');
+        if (predictions.length === 0) {
+            display.innerHTML = "No entries yet...";
+            return;
+        }
+        display.innerHTML = predictions.map(p => 
+            `<div class="prediction-entry"><b>[${p.match}]</b> ${p.name}: ${p.score}</div>`
+        ).reverse().join(''); 
+    }
+
+    function calculatePoints() {
+        const matchName = document.getElementById('realMatchName').value.trim();
+        const realScore = document.getElementById('realScore').value.trim();
+        const realScorerArr = textToArray(document.getElementById('realScorer').value);
+
+        if(!matchName || !realScore || realScorerArr.length === 0) return alert("公式結果不足");
+
+        predictions.forEach(p => {
+            if (p.match === matchName) {
+                let pts = 0;
+                let isScoreHit = (p.score === realScore);
+                const userScorerArr = textToArray(p.scorer);
+                let hitCount = 0;
+                let tempReal = [...realScorerArr];
+                userScorerArr.forEach(u => {
+                    const idx = tempReal.indexOf(u);
+                    if (idx !== -1) { hitCount++; tempReal.splice(idx, 1); }
+                });
+                if (isScoreHit) pts += 5;
+                pts += hitCount;
+                if (isScoreHit && hitCount > 0 && hitCount === realScorerArr.length && userScorerArr.length === realScorerArr.length) pts += 5;
+                totalScores[p.name] += pts;
+            }
+        });
+
+        saveData(); // 保存
+        displayRanking();
+        alert("集計完了！データは自動保存されました。");
+    }
+
+    function updateManualPoint(name) {
+        const newVal = document.getElementById(`edit-${name}`).value;
+        totalScores[name] = parseInt(newVal) || 0;
+        saveData(); // 保存
+        displayRanking();
+        alert(`更新しました。`);
+    }
+
+    function displayRanking() {
+        let html = '<table class="rank-table"><tr><th>RANK</th><th>NAME</th><th>POINTS</th><th>ACTION</th></tr>';
+        const sorted = Object.entries(totalScores).sort((a, b) => b[1] - a[1]);
+        if(sorted.length === 0) {
+            document.getElementById('rankingTable').innerHTML = "<p style='color:#666; font-size:0.8em;'>No data.</p>";
+            return;
+        }
+        sorted.forEach((u, index) => {
+            html += `<tr>
+                <td>${index+1}</td>
+                <td>${u[0]}</td>
+                <td><input type="number" id="edit-${u[0]}" class="edit-input" value="${u[1]}"></td>
+                <td><button class="update-btn" onclick="updateManualPoint('${u[0]}')">Save</button></td>
+            </tr>`;
+        });
+        html += '</table>';
+        document.getElementById('rankingTable').innerHTML = html;
+    }
+
+    function clearData() {
+        if(confirm("全てのデータを削除してリセットしますか？")) {
+            localStorage.clear();
+            location.reload();
+        }
+    }
+</script>
+
+</body>
+</html>
